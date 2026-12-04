@@ -1,0 +1,179 @@
+name: Refresh data and deploy
+
+on:
+  schedule:
+    # Hourly at :17, deliberately off the top of the hour, where GitHub documents that scheduled
+    # runs are delayed or dropped. Game-day cadence stays off until the job has been measured
+    # (HANDOFF C7).
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+# Deny by default; each job opts in to the minimum it needs. No secrets are used (HANDOFF C6).
+permissions: {}
+
+concurrency:
+  # Serialises refresh runs and Pages deploys. Never cancel mid-push or mid-deploy.
+  group: pages-refresh
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: '3.13'
+
+jobs:
+  refresh:
+    name: Fetch, simulate, commit, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # commit data/ back to the default branch when it changed
+      issues: write     # open/close the single deduplicated failure issue
+    outputs:
+      status: ${{ steps.pipeline.outputs.status }}
+      changed: ${{ steps.pipeline.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Upstream trouble is NOT an error: the pipeline falls back to the committed copy, marks the
+      # payload status=stale and exits 0 so the page can say how old its data is. A non-zero exit
+      # here means a bug, or the spread-orientation assertion, and the previous deploy stays up.
+      - name: Run pipeline
+        id: pipeline
+        run: |
+          set -euo pipefail
+          export BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python -m pipeline --data data --site _site
+
+      # Deploy gate, separate from the pipeline's own check: a malformed payload never ships.
+      - name: Validate payload against the schema
+        run: python -m pipeline.build.validate data/latest.json _site/data/version.json
+
+      # Commit only when the content changed (data_version, or the upstream file's identity).
+      # fetched_at alone changes every hour; that is published by the deploy, not committed.
+      - name: Commit data (only if changed)
+        if: steps.pipeline.outputs.changed == 'true'
+        env:
+          DATA_VERSION: ${{ steps.pipeline.outputs.data_version }}
+          STATUS: ${{ steps.pipeline.outputs.status }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          snapshot="$(mktemp -d)"
+          cp -a data/. "$snapshot/"
+          for attempt in 1 2 3 4; do
+            git add -A data/
+            if git diff --cached --quiet; then
+              echo 'Nothing to commit.'
+              exit 0
+            fi
+            git commit -q -m "data: refresh ${DATA_VERSION} (${STATUS}) [skip ci]"
+            if git push origin "HEAD:${BRANCH}"; then
+              exit 0
+            fi
+            # Someone pushed meanwhile. The clone is shallow, so do not rebase: take the new tip
+            # and lay this run's data/ on top of it.
+            echo "push failed (attempt ${attempt}); retrying on the new tip"
+            sleep $((attempt * 5))
+            git fetch -q --depth=1 origin "${BRANCH}"
+            git reset -q --hard FETCH_HEAD
+            rm -rf data && mkdir -p data && cp -a "$snapshot/." data/
+          done
+          echo '::error::could not push data after 4 attempts'
+          exit 1
+
+      - name: Discard fetch-time-only changes
+        if: steps.pipeline.outputs.changed != 'true'
+        run: git checkout -- data/ && git status --short
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      # Soft failures (status=stale) make no red X and send no email, so surface them as ONE
+      # issue, commented at most every six hours, and closed on the next healthy run.
+      - name: Open or update failure issue
+        if: steps.pipeline.outputs.status != 'ok'
+        uses: actions/github-script@v8
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const LABEL = 'pipeline-failure';
+            const payload = JSON.parse(require('fs').readFileSync('data/latest.json', 'utf8'));
+            const body = [
+              `Pipeline finished with \`status: ${payload.status}\`: ${payload.status_detail ?? ''}`,
+              '', `Run: ${process.env.RUN_URL}`, '',
+              '```json', JSON.stringify(payload.sources, null, 2), '```', '',
+              'The site is still up and shows a stale-data banner with the age of its data.',
+            ].join('\n');
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: 'open', labels: LABEL, per_page: 1,
+            });
+            if (open.length === 0) {
+              await github.rest.issues.create({ ...context.repo, title: 'Data pipeline degraded', labels: [LABEL], body });
+              return;
+            }
+            const issue = open[0];
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: issue.number, per_page: 100,
+            });
+            const last = comments.at(-1) ?? issue;
+            const ageHours = (Date.now() - Date.parse(last.created_at)) / 3.6e6;
+            if (ageHours >= 6) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number, body });
+            } else {
+              core.info(`Suppressing comment; last update ${ageHours.toFixed(1)}h ago.`);
+            }
+
+      - name: Close failure issue on recovery
+        if: steps.pipeline.outputs.status == 'ok'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: 'open', labels: 'pipeline-failure', per_page: 10,
+            });
+            for (const issue of open) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: issue.number,
+                body: 'Recovered: the pipeline reported `status: ok`. Closing.',
+              });
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: 'closed' });
+            }
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write      # required by deploy-pages
+      id-token: write   # required: the Pages deployment authenticates with OIDC
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

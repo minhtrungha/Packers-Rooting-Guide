@@ -1,0 +1,1187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minhtrungha/packers-rooting-guide/schemas/payload.schema.json",
+  "title": "Scoreboard Watching payload",
+  "description": "The single data contract between the pipeline and the site. Every numeric field names its unit: *_fraction is 0..1, *_pp is percentage points, *_points is football points. Written before any other code (HANDOFF C5). Bump schema_version on breaking changes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "status_detail",
+    "season",
+    "season_phase",
+    "current_week",
+    "fetched_at",
+    "data_version",
+    "focus_team",
+    "sources",
+    "warnings",
+    "teams",
+    "focus",
+    "rooting_guide",
+    "nfc_picture",
+    "model"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "description": "ok = this run fetched fresh data. stale = every source failed and the last cached input was used; fetched_at is carried forward.",
+      "enum": [
+        "ok",
+        "stale"
+      ]
+    },
+    "status_detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "season": {
+      "type": "integer",
+      "minimum": 2000
+    },
+    "season_phase": {
+      "enum": [
+        "preseason",
+        "regular",
+        "postseason",
+        "offseason"
+      ]
+    },
+    "current_week": {
+      "description": "Earliest regular-season week with an unplayed game. Derived from data, never hardcoded. Null outside the regular season.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 18
+    },
+    "fetched_at": {
+      "description": "Last SUCCESSFUL fetch of the input data (UTC). This, not the build time, is what the page calls 'last refreshed'.",
+      "$ref": "#/$defs/iso_utc_or_null"
+    },
+    "data_version": {
+      "description": "First 8 hex chars of sha256 over the payload with fetched_at, status and status_detail removed. Changes iff the content changes.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}$"
+    },
+    "focus_team": {
+      "$ref": "#/$defs/team_abbr"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "url",
+          "role",
+          "status",
+          "fetched_at",
+          "upstream_last_modified",
+          "error"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "not_modified",
+              "failed"
+            ]
+          },
+          "fetched_at": {
+            "$ref": "#/$defs/iso_utc_or_null"
+          },
+          "upstream_last_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "teams": {
+      "description": "All 32 teams, sorted by abbr. Colors come from the committed reference table, never fetched.",
+      "type": "array",
+      "minItems": 32,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/team"
+      }
+    },
+    "focus": {
+      "$ref": "#/$defs/focus"
+    },
+    "rooting_guide": {
+      "description": "Null outside the regular season.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/rooting_guide"
+        }
+      ]
+    },
+    "nfc_picture": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/picture_row"
+      }
+    },
+    "model": {
+      "$ref": "#/$defs/model"
+    }
+  },
+  "$defs": {
+    "iso_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "iso_utc_or_null": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/iso_utc"
+        }
+      ]
+    },
+    "team_abbr": {
+      "type": "string",
+      "pattern": "^[A-Z]{2,3}$"
+    },
+    "team_abbr_or_null": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/team_abbr"
+        }
+      ]
+    },
+    "fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "fraction_or_null": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/fraction"
+        }
+      ]
+    },
+    "hex_color": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$"
+    },
+    "p_source": {
+      "description": "Where a game's win probability came from: market = devigged nflverse moneyline; spread = Phi(spread_line / 13.2); elo = fixed-HFA Elo replay.",
+      "enum": [
+        "market",
+        "spread",
+        "elo"
+      ]
+    },
+    "record": {
+      "description": "A tie is half a win and half a loss. half_wins = 2W + T; compare records by cross-multiplying half_wins * games, never by float division.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wins",
+        "losses",
+        "ties",
+        "half_wins",
+        "games",
+        "display"
+      ],
+      "properties": {
+        "wins": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "losses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "half_wins": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "display": {
+          "type": "string",
+          "pattern": "^\\d+-\\d+(-\\d+)?$"
+        }
+      }
+    },
+    "probability": {
+      "description": "A displayed probability. display never reads 0% or 100%: those appear only as status clinched/eliminated, which requires the deterministic proof.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "probability_fraction",
+        "display",
+        "status"
+      ],
+      "properties": {
+        "probability_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "display": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "estimate",
+            "clinched",
+            "eliminated"
+          ]
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "abbr",
+        "short",
+        "city",
+        "nickname",
+        "conference",
+        "division",
+        "primary",
+        "secondary",
+        "chip_mode",
+        "chip_text",
+        "record",
+        "division_record",
+        "conference_record",
+        "current_division_rank",
+        "current_seed",
+        "elo_rating"
+      ],
+      "properties": {
+        "abbr": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "short": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "city": {
+          "type": "string"
+        },
+        "nickname": {
+          "type": "string"
+        },
+        "conference": {
+          "enum": [
+            "AFC",
+            "NFC"
+          ]
+        },
+        "division": {
+          "type": "string"
+        },
+        "primary": {
+          "$ref": "#/$defs/hex_color"
+        },
+        "secondary": {
+          "$ref": "#/$defs/hex_color"
+        },
+        "chip_mode": {
+          "description": "fill = team color background with chip_text; outline = no text color reaches 4.5:1 on the team color, so render an outlined chip instead.",
+          "enum": [
+            "fill",
+            "outline"
+          ]
+        },
+        "chip_text": {
+          "$ref": "#/$defs/hex_color"
+        },
+        "record": {
+          "$ref": "#/$defs/record"
+        },
+        "division_record": {
+          "$ref": "#/$defs/record"
+        },
+        "conference_record": {
+          "$ref": "#/$defs/record"
+        },
+        "current_division_rank": {
+          "description": "Null only before any game has been played.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 4
+        },
+        "current_seed": {
+          "description": "Seed if the season ended today (NFC and AFC), with tiebreakers through step 6.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 7
+        },
+        "elo_rating": {
+          "type": "number"
+        }
+      }
+    },
+    "seed_share": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seed",
+        "probability_fraction"
+      ],
+      "properties": {
+        "seed": {
+          "description": "null = misses the playoffs",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 7
+        },
+        "probability_fraction": {
+          "$ref": "#/$defs/fraction"
+        }
+      }
+    },
+    "proof": {
+      "description": "Result of the deterministic clinch/elimination check, which is separate from the Monte Carlo. undetermined means neither could be proven.",
+      "enum": [
+        "clinched",
+        "eliminated",
+        "undetermined"
+      ]
+    },
+    "schedule_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "week",
+        "is_bye",
+        "game_id",
+        "opponent",
+        "home_away",
+        "neutral_site",
+        "kickoff_utc",
+        "kickoff_tbd",
+        "state",
+        "result",
+        "win_probability_fraction",
+        "p_source"
+      ],
+      "properties": {
+        "week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18
+        },
+        "is_bye": {
+          "type": "boolean"
+        },
+        "game_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "opponent": {
+          "$ref": "#/$defs/team_abbr_or_null"
+        },
+        "home_away": {
+          "enum": [
+            "home",
+            "away",
+            null
+          ]
+        },
+        "neutral_site": {
+          "type": "boolean"
+        },
+        "kickoff_utc": {
+          "$ref": "#/$defs/iso_utc_or_null"
+        },
+        "kickoff_tbd": {
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "final",
+            "upcoming",
+            null
+          ]
+        },
+        "result": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "outcome",
+                "points_for",
+                "points_against",
+                "overtime"
+              ],
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "W",
+                    "L",
+                    "T"
+                  ]
+                },
+                "points_for": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "points_against": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "overtime": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "win_probability_fraction": {
+          "$ref": "#/$defs/fraction_or_null"
+        },
+        "p_source": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/p_source"
+            }
+          ]
+        }
+      }
+    },
+    "focus_game": {
+      "description": "One of the focus team's remaining games. Conditionals use the paired (forced-outcome) estimator over all n_sims, so the tie branch has a full sample.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "game_id",
+        "week",
+        "opponent",
+        "home_away",
+        "neutral_site",
+        "kickoff_utc",
+        "kickoff_tbd",
+        "p_win_fraction",
+        "p_loss_fraction",
+        "p_tie_fraction",
+        "p_source",
+        "playoffs_if_win_fraction",
+        "playoffs_if_loss_fraction",
+        "playoffs_if_tie_fraction",
+        "division_if_win_fraction",
+        "division_if_loss_fraction",
+        "swing_pp",
+        "se_swing_pp",
+        "precision"
+      ],
+      "properties": {
+        "game_id": {
+          "type": "string"
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18
+        },
+        "opponent": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "home_away": {
+          "enum": [
+            "home",
+            "away"
+          ]
+        },
+        "neutral_site": {
+          "type": "boolean"
+        },
+        "kickoff_utc": {
+          "$ref": "#/$defs/iso_utc_or_null"
+        },
+        "kickoff_tbd": {
+          "type": "boolean"
+        },
+        "p_win_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_loss_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_tie_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_source": {
+          "$ref": "#/$defs/p_source"
+        },
+        "playoffs_if_win_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "playoffs_if_loss_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "playoffs_if_tie_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "division_if_win_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "division_if_loss_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "swing_pp": {
+          "description": "P(in | win) - P(in | loss), percentage points.",
+          "type": "number"
+        },
+        "se_swing_pp": {
+          "type": "number",
+          "minimum": 0
+        },
+        "precision": {
+          "const": "paired"
+        }
+      }
+    },
+    "league_game": {
+      "description": "A remaining game the focus team is not in. swing is signed toward the HOME team: swing_pp > 0 means a home win helps the focus team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "game_id",
+        "week",
+        "home",
+        "away",
+        "kickoff_utc",
+        "kickoff_tbd",
+        "neutral_site",
+        "p_home_fraction",
+        "p_away_fraction",
+        "p_tie_fraction",
+        "p_source",
+        "home_margin_expectation_points",
+        "n_home",
+        "n_away",
+        "playoffs_if_home_fraction",
+        "playoffs_if_away_fraction",
+        "swing_pp",
+        "se_swing_pp",
+        "eps_pp",
+        "leverage_pp",
+        "label",
+        "magnitude_bucket",
+        "root_for",
+        "root_against",
+        "precision",
+        "rank_in_week",
+        "scope"
+      ],
+      "properties": {
+        "game_id": {
+          "type": "string"
+        },
+        "week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18
+        },
+        "home": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "away": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "kickoff_utc": {
+          "$ref": "#/$defs/iso_utc_or_null"
+        },
+        "kickoff_tbd": {
+          "type": "boolean"
+        },
+        "neutral_site": {
+          "type": "boolean"
+        },
+        "p_home_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_away_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_tie_fraction": {
+          "$ref": "#/$defs/fraction"
+        },
+        "p_source": {
+          "$ref": "#/$defs/p_source"
+        },
+        "home_margin_expectation_points": {
+          "description": "Points the home team is expected to win by (nflverse spread_line convention: positive = home favored).",
+          "type": "number"
+        },
+        "n_home": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "n_away": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "playoffs_if_home_fraction": {
+          "$ref": "#/$defs/fraction_or_null"
+        },
+        "playoffs_if_away_fraction": {
+          "$ref": "#/$defs/fraction_or_null"
+        },
+        "swing_pp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "se_swing_pp": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "eps_pp": {
+          "description": "Labeling threshold: max(3 * se_swing_pp, 0.5). A smaller |swing_pp| is noise and gets no rooting instruction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "leverage_pp": {
+          "description": "Expected absolute move in the focus team's playoff probability: sum over outcomes of P(o) * |P(in | o) - P(in)|.",
+          "type": "number",
+          "minimum": 0
+        },
+        "label": {
+          "enum": [
+            "root_for",
+            "slight_lean",
+            "no_effect",
+            "insufficient_sample"
+          ]
+        },
+        "magnitude_bucket": {
+          "enum": [
+            "none",
+            "negligible",
+            "slight",
+            "meaningful",
+            "big",
+            "huge"
+          ]
+        },
+        "root_for": {
+          "$ref": "#/$defs/team_abbr_or_null"
+        },
+        "root_against": {
+          "$ref": "#/$defs/team_abbr_or_null"
+        },
+        "precision": {
+          "const": "filtered"
+        },
+        "rank_in_week": {
+          "description": "1-based rank by leverage among games with a rooting instruction; null for no_effect games.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "scope": {
+          "enum": [
+            "nfc",
+            "afc",
+            "cross"
+          ]
+        }
+      }
+    },
+    "rooting_guide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "week",
+        "axis_max_pp",
+        "total_leverage_pp",
+        "games",
+        "later_weeks"
+      ],
+      "properties": {
+        "week": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18
+        },
+        "axis_max_pp": {
+          "description": "Shared swing-bar domain for the week: ceil(max |swing_pp| among labeled games), minimum 2.",
+          "type": "integer",
+          "minimum": 2
+        },
+        "total_leverage_pp": {
+          "type": "number",
+          "minimum": 0
+        },
+        "games": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/league_game"
+          }
+        },
+        "later_weeks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "week",
+              "axis_max_pp",
+              "kickoff_tbd",
+              "games"
+            ],
+            "properties": {
+              "week": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18
+              },
+              "axis_max_pp": {
+                "type": "integer",
+                "minimum": 2
+              },
+              "kickoff_tbd": {
+                "type": "boolean"
+              },
+              "games": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/league_game"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "team",
+        "record",
+        "current_seed",
+        "current_division_rank",
+        "playoffs",
+        "division",
+        "bye",
+        "seed_distribution",
+        "proof",
+        "schedule",
+        "games",
+        "final_seed"
+      ],
+      "properties": {
+        "team": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "record": {
+          "$ref": "#/$defs/record"
+        },
+        "current_seed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 7
+        },
+        "current_division_rank": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 4
+        },
+        "playoffs": {
+          "description": "Null when the model does not run (preseason: too few games played; or no schedule yet).",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/probability"
+            }
+          ]
+        },
+        "division": {
+          "description": "Null when the model does not run (preseason: too few games played; or no schedule yet).",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/probability"
+            }
+          ]
+        },
+        "bye": {
+          "description": "Null when the model does not run (preseason: too few games played; or no schedule yet).",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/probability"
+            }
+          ]
+        },
+        "seed_distribution": {
+          "description": "Seeds 1-7 then null (miss). Counts over the same n_sims, so the fractions sum to exactly 1. Empty when the model does not run.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/seed_share"
+          },
+          "anyOf": [
+            {
+              "maxItems": 0
+            },
+            {
+              "minItems": 8,
+              "maxItems": 8
+            }
+          ]
+        },
+        "proof": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "playoffs",
+            "division",
+            "method"
+          ],
+          "properties": {
+            "playoffs": {
+              "$ref": "#/$defs/proof"
+            },
+            "division": {
+              "$ref": "#/$defs/proof"
+            },
+            "method": {
+              "type": "string"
+            }
+          }
+        },
+        "schedule": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/schedule_row"
+          }
+        },
+        "games": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/focus_game"
+          }
+        },
+        "final_seed": {
+          "description": "Set only after the regular season ends: the focus team's actual seed, or null if it missed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 7
+        }
+      }
+    },
+    "picture_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "abbr",
+        "current_seed",
+        "record",
+        "playoffs",
+        "division",
+        "is_focus",
+        "hunt_rank"
+      ],
+      "properties": {
+        "abbr": {
+          "$ref": "#/$defs/team_abbr"
+        },
+        "current_seed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 7
+        },
+        "record": {
+          "$ref": "#/$defs/record"
+        },
+        "playoffs": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/probability"
+            }
+          ]
+        },
+        "division": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/probability"
+            }
+          ]
+        },
+        "is_focus": {
+          "type": "boolean"
+        },
+        "hunt_rank": {
+          "description": "Order in the conference if the season ended today: 1-7 are the seeds, 8+ the teams in the hunt.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 16
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "n_sims",
+        "master_seed_hex",
+        "rng",
+        "games_total",
+        "games_completed",
+        "games_remaining",
+        "last_completed_game_id",
+        "p_source_mix",
+        "sigma_points",
+        "hfa_elo",
+        "elo_k",
+        "elo_prior",
+        "tie_probability",
+        "devig",
+        "tiebreak_depth",
+        "sov_tie_interpretation",
+        "tiebreak_step_histogram",
+        "coin_toss_invocations",
+        "label_se_multiplier",
+        "label_floor_pp",
+        "root_for_threshold_pp",
+        "min_conditional_sample",
+        "playoffs_se_pp",
+        "orientation_check"
+      ],
+      "properties": {
+        "n_sims": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "master_seed_hex": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "rng": {
+          "type": "string"
+        },
+        "games_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games_completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "games_remaining": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_completed_game_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "p_source_mix": {
+          "description": "How many remaining games were priced by each tier. Shown on the page.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "market",
+            "spread",
+            "elo"
+          ],
+          "properties": {
+            "market": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "spread": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "elo": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "sigma_points": {
+          "type": "number"
+        },
+        "hfa_elo": {
+          "type": "number"
+        },
+        "elo_k": {
+          "type": "number"
+        },
+        "elo_prior": {
+          "type": "string"
+        },
+        "tie_probability": {
+          "type": "string"
+        },
+        "devig": {
+          "type": "string"
+        },
+        "tiebreak_depth": {
+          "type": "string"
+        },
+        "sov_tie_interpretation": {
+          "type": "string"
+        },
+        "tiebreak_step_histogram": {
+          "description": "How many times each tiebreak step was the deciding step, across all simulations of the base pass.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "coin_toss_invocations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label_se_multiplier": {
+          "type": "number"
+        },
+        "label_floor_pp": {
+          "type": "number"
+        },
+        "root_for_threshold_pp": {
+          "type": "number"
+        },
+        "min_conditional_sample": {
+          "type": "integer"
+        },
+        "playoffs_se_pp": {
+          "type": "number",
+          "minimum": 0
+        },
+        "orientation_check": {
+          "description": "Build-time check that spread_line and moneyline agree on which side is favored (C1). The build fails if it does not pass.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "games_checked",
+            "disagreements"
+          ],
+          "properties": {
+            "games_checked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "disagreements": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

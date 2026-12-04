@@ -1,0 +1,26 @@
+[project]
+name = "scoreboard-watching"
+version = "1.0.0"
+description = "An unofficial, fan-made Green Bay playoff rooting guide: simulation pipeline and static site builder."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["Jinja2", "jsonschema", "numpy", "tzdata"]
+
+[tool.setuptools.packages.find]
+include = ["pipeline*"]
+
+[tool.setuptools.package-data]
+"pipeline.reference" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E731"]

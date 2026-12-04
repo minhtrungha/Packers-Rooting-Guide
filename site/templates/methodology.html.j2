@@ -1,0 +1,82 @@
+{% extends "base.html.j2" %}
+{% block title %}How it works · Scoreboard Watching{% endblock %}
+{% block description %}Unofficial fan-made rooting guide for Green Bay: how the playoff odds and rooting recommendations are computed, which data is used, and when it was last fetched.{% endblock %}
+{% block nav %}<a href="./">Back to the guide</a>{% endblock %}
+{% block main %}
+<article class="wrap prose">
+<h1 class="h1">How it works</h1>
+
+<p>Every hour a script downloads the NFL schedule and results, simulates every remaining regular-season game
+{{ "{:,}".format(model.n_sims) if model.n_sims else "many" }} times, applies the NFL's playoff tiebreakers to each simulated season,
+and counts how often Green Bay makes the playoffs. The page you are reading is rebuilt from that output; nothing is computed in your browser.</p>
+
+<h2 class="h2">The data</h2>
+<table class="table">
+  <thead><tr><th scope="col">Source</th><th scope="col">Used for</th><th scope="col">Last fetched</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for s in p.sources %}
+    <tr><td><a href="{{ s.url }}">{{ s.name }}</a></td><td>{{ s.role }}</td>
+      <td>{% if s.fetched_at %}<time class="js-ago" datetime="{{ s.fetched_at }}">{{ s.fetched_at|replace("T", " ")|replace("Z", " UTC") }}</time>{% else %}never{% endif %}</td>
+      <td>{{ {"ok": "updated", "not_modified": "unchanged since last fetch", "failed": "fetch failed"}[s.status] }}{% if s.error %}<span class="sub">{{ s.error }}</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p>The nflverse games file is a community-maintained dataset; this site credits it and is not connected with it.
+Data status right now: <strong>{{ "current" if p.status == "ok" else "out of date" }}</strong>.{% if p.status_detail %} {{ p.status_detail }}{% endif %}</p>
+{% if p.warnings %}<ul>{% for w in p.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+
+<h2 class="h2">Who wins each game</h2>
+<p>Each remaining game gets a probability from the best source available for it, in this order:</p>
+<ol>
+  <li><strong>Betting market.</strong> The moneyline odds in the games file, with the bookmaker's margin removed (multiplicative method).</li>
+  <li><strong>Point spread.</strong> When there is a spread but no moneyline: the chance the home team wins is the normal distribution's value at spread &divide; {{ model.sigma_points }}.</li>
+  <li><strong>Our Elo rating.</strong> For games too far ahead to have lines. Ratings start from the {{ model.elo_prior }}, then move after every game this season (K = {{ model.elo_k }}, home field worth {{ model.hfa_elo }} Elo points, adjusted for margin of victory).</li>
+</ol>
+<p>This run: <strong>{{ mix.market }}</strong> games from betting markets, <strong>{{ mix.spread }}</strong> from point spreads and <strong>{{ mix.elo }}</strong> from Elo.
+Games far in the future rest on Elo, which knows nothing about injuries or roster changes, so odds that depend on those games are rougher.</p>
+<p>Ties are possible. Their chance is {{ model.tie_probability }}, under 1% per game, highest when the teams are evenly matched.</p>
+<p>As a guard against a reversed sign convention, every run checks that the favourite implied by each betting line is also the favourite in our numbers.
+This run checked {{ model.orientation_check.games_checked }} games and found {{ model.orientation_check.disagreements }} disagreements; too many disagreements stop the build.</p>
+
+<h2 class="h2">The simulation</h2>
+<p>{{ "{:,}".format(model.n_sims) if model.n_sims else "No" }} simulated seasons. Each game draws its random numbers from its own stream
+({{ model.rng }}), so adding or removing one game never changes the draws of another. The same input always produces the same output.</p>
+<p>Standings are decided with the NFL's tiebreaking procedure {{ model.tiebreak_depth }}. The later steps need points scored in every game, which this simulation does not model.
+Strength of victory uses this rule for ties: {{ model.sov_tie_interpretation }}.
+{% if model.n_sims %}In this run the coin toss decided a tie {{ model.coin_toss_invocations }} time{{ "s" if model.coin_toss_invocations != 1 }}.{% endif %}</p>
+{% if model.tiebreak_step_histogram %}
+<details>
+  <summary>Which tiebreak steps decided ties in this run</summary>
+  <table class="table">
+    <thead><tr><th scope="col">Situation : step</th><th scope="col" class="num">Times used</th></tr></thead>
+    <tbody>{% for k, n in model.tiebreak_step_histogram.items() %}<tr><td><code>{{ k }}</code></td><td class="num">{{ "{:,}".format(n) }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>
+{% endif %}
+
+<h2 class="h2">Who to root for</h2>
+<p>For each game, the simulation compares Green Bay's playoff chance in the simulated seasons where the home team won with the seasons where the away team won.
+The difference is the game's swing. Because it comes from a finite simulation it has noise, which is estimated for every game.</p>
+<p>The rule: <strong>a game gets a recommendation only if its swing is bigger than {{ model.label_se_multiplier }} times its noise, and never below {{ model.label_floor_pp }} points.</strong>
+Swings between that line and {{ model.root_for_threshold_pp }} points are shown as a slight lean; {{ model.root_for_threshold_pp }} points or more is a clear "root for".
+Everything else is listed as having no measurable effect, rather than being given a recommendation the numbers cannot support.
+If one result happens in fewer than {{ model.min_conditional_sample }} simulated seasons, the game is marked as not measurable.</p>
+<p>Green Bay's own games are measured differently: every simulated season is replayed with that game forced to a win, a loss and a tie, so all three branches use the same random draws for every other game.</p>
+
+<h2 class="h2">Clinched and eliminated</h2>
+<p>A simulation can never prove anything: a team that made the playoffs in none of {{ "{:,}".format(model.n_sims) if model.n_sims else "the" }} simulated seasons is very unlikely to make it, not certain to miss.
+So this page never shows 0% or 100% from the simulation. The words "clinched" and "eliminated" appear only when a separate check proves them: {{ focus.proof.method }}.
+That check is conservative and can be later than the official announcement.</p>
+
+<h2 class="h2">What this does not know</h2>
+<ul>
+  <li>Injuries, rest decisions and weather, except as far as they are already in a betting line.</li>
+  <li>Live scores. Games in progress count as not played until the final score is in the data.</li>
+  <li>Tiebreak steps after strength of schedule. When those would decide a tie, a coin toss stands in.</li>
+</ul>
+
+<h2 class="h2">This site</h2>
+<p>A static page rebuilt every hour. No analytics, no cookies, no tracking, no ads. It asks search engines not to index it.
+The full output is published as <a href="data/latest.json">JSON</a>, with its schema in the source repository.</p>
+</article>
+{% endblock %}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ title }}{% endblock %}</title>
+<meta name="description" content="{% block description %}Unofficial fan-made rooting guide: which NFL results help Green Bay's playoff chances this week, from a simulation of every remaining game. Not affiliated with the NFL or any club.{% endblock %}">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1A14">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:site_name" content="Scoreboard Watching">
+<meta name="twitter:card" content="summary">
+<meta name="data-version" content="{{ p.data_version }}">
+<link rel="icon" href="assets/favicon.svg?v={{ v['favicon.svg'] }}" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css?v={{ v['app.css'] }}">
+<script src="assets/app.js?v={{ v['app.js'] }}" defer></script>
+</head>
+<body data-data-version="{{ p.data_version }}" data-status="{{ p.status }}" data-phase="{{ p.season_phase }}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="wrap masthead__row">
+    <a class="brand" href="./">Scoreboard watching</a>
+    <nav aria-label="Sections">{% block nav %}{% endblock %}</nav>
+  </div>
+</header>
+<p id="newer" class="newer" hidden role="status"><a href="./">Newer numbers are available. Reload</a></p>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <p class="disclaimer">{{ disclaimer }}</p>
+    <p>Schedule, scores and betting lines from the <a href="https://github.com/nflverse/nflverse-data">nflverse</a> games file. Odds are this site's own simulation; see <a href="methodology.html">how it works</a>. No analytics, no cookies, no tracking.</p>
+    <p class="footer__meta">Season {{ p.season }} · data version <code>{{ p.data_version }}</code> · page built <time datetime="{{ built_at }}">{{ built_at|replace("T", " ")|replace("Z", " UTC") }}</time> · <a href="data/latest.json">raw data (JSON)</a></p>
+  </div>
+</footer>
+</body>
+</html>
