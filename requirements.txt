@@ -1,0 +1,10 @@
+# Runtime, pinned exactly (infra §6). Dependabot proposes upgrades; CI must pass before merge.
+attrs==26.1.0
+Jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+MarkupSafe==3.0.4
+numpy==2.5.5
+referencing==0.37.0
+rpds-py==2026.9.1
+tzdata==2026.6

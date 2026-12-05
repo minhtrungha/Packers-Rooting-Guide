@@ -1,0 +1,170 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import chip, band, axis, when %}
+{% set fp = focus.playoffs %}
+{% block nav %}{% if p.rooting_guide %}<a href="#root">Root for</a>{% endif %}<a href="#schedule">Schedule</a><a href="#nfc">NFC picture</a><a href="methodology.html">How it works</a>{% endblock %}
+{% block main %}
+{% if p.status == "stale" %}
+<div class="stale stale--server" role="status">
+  <div class="wrap"><strong>Out of date.</strong> {{ p.status_detail }}
+  {% if p.fetched_at %}The data was last fetched <time class="js-ago" datetime="{{ p.fetched_at }}">{{ p.fetched_at|replace("T", " ")|replace("Z", " UTC") }}</time>.{% else %}No data has been fetched yet.{% endif %}</div>
+</div>
+{% endif %}
+<p id="stale" class="stale" hidden role="status"></p>
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero__grid">
+    <div class="hero__main">
+      <h1 id="hero-title" class="hero__team"><span>Green Bay</span> <span class="hero__record">{{ focus.record|record }}</span></h1>
+      {% if p.season_phase == "regular" and fp %}
+      <p class="hero__number hero__number--{{ fp.status }}">{{ fp.display }}</p>
+      <p class="hero__label">{% if fp.status == "clinched" %}Green Bay has clinched a playoff spot{% elif fp.status == "eliminated" %}Green Bay has been eliminated from playoff contention{% else %}chance to make the playoffs{% endif %}</p>
+      {% if fp.status == "estimate" %}
+      <p class="hero__fine">From {{ "{:,}".format(model.n_sims) }} simulations of the {{ remaining }} remaining games; simulation noise about &plusmn;{{ "%.1f"|format(model.playoffs_se_pp) }} points.</p>
+      {% endif %}
+      {% elif p.season_phase == "preseason" %}
+      <p class="hero__number hero__number--none">&mdash;</p>
+      <p class="hero__label">Playoff odds start once the {{ p.season }} season has a week of results.</p>
+      {% else %}
+      <p class="hero__number hero__number--final">{% if not focus.schedule %}&mdash;{% elif focus.final_seed %}{{ focus.final_seed }} seed{% else %}Out{% endif %}</p>
+      <p class="hero__label">{% if focus.schedule %}The {{ p.season }} regular season is over. {% if focus.final_seed %}Green Bay finished {{ focus.record|record }} and made the playoffs as the {{ focus.final_seed }} seed.{% else %}Green Bay finished {{ focus.record|record }} and missed the playoffs.{% endif %}{% else %}There is no {{ p.season }} schedule in the data yet.{% endif %} This page stops updating until the next season's schedule is published.</p>
+      {% endif %}
+      <p class="refreshed">Updated {% if p.fetched_at %}<time id="refreshed" class="js-ago" datetime="{{ p.fetched_at }}" data-refreshed-utc="{{ p.fetched_at }}">{{ p.fetched_at|replace("T", " ")|replace("Z", " UTC") }}</time>{% else %}never{% endif %}</p>
+    </div>
+
+    {% if p.season_phase == "regular" and fp %}
+    <div class="hero__rail">
+      <dl class="stats">
+        <div><dt>{{ teams[p.focus_team].division }}</dt><dd>{{ focus.division.display }}</dd></div>
+        <div><dt>Seed right now</dt><dd>{% if focus.current_seed %}{{ focus.current_seed }}{% else %}Out{% endif %}</dd></div>
+        <div><dt>First-round bye</dt><dd>{{ focus.bye.display }}</dd></div>
+      </dl>
+      {% if seed_bars is defined %}
+      <figure class="seeds">
+        <figcaption>Where Green Bay finishes</figcaption>
+        <ol class="seeds__bars">
+          {% for s in seed_bars %}
+          <li class="{{ 'seeds__out' if not s.seed }}{{ ' seeds__now' if s.seed and s.seed == focus.current_seed }}"><span class="seeds__bar" style="--h:{{ s.height }}" aria-hidden="true"></span><span class="seeds__pct">{{ s.pct }}</span><span class="seeds__label">{{ s.label }}</span></li>
+          {% endfor %}
+        </ol>
+      </figure>
+      {% endif %}
+      {% if next_three %}
+      <div class="next">
+        <h2 class="next__title">Next {{ next_three|length }}</h2>
+        <ul>
+        {% for r in next_three %}
+          <li><span class="next__when">{% if r.kickoff_tbd %}Week {{ r.week }} · TBD{% else %}<time class="js-local-date" datetime="{{ r.kickoff_utc }}">{{ r.kickoff_utc|date }}</time>{% endif %}</span>
+            <span class="next__opp">{{ "at" if r.home_away == "away" and not r.neutral_site else "vs" }} {{ chip(teams[r.opponent]) }}</span>
+            <span class="next__p">{{ r.win_probability_fraction|pct }} to win</span></li>
+        {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      <p class="mix">Game odds for the {{ remaining }} remaining games: {{ mix.market }} from betting markets, {{ mix.spread }} from point spreads, {{ mix.elo }} from our Elo rating{% if mix.elo > mix.market + mix.spread %} (most games are too far out to have betting lines yet){% endif %}.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if gb_games %}
+<section class="section" id="gb-games" aria-labelledby="gb-title">
+  <div class="wrap">
+    <h2 id="gb-title" class="h2">Green Bay's own games</h2>
+    <p class="lede">What each remaining result does to Green Bay's playoff chance. Each column is Green Bay's playoff chance after that result. A tie is rare but possible, so it gets a column.</p>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th scope="col">Wk</th><th scope="col">Game</th><th scope="col" class="num">If win</th><th scope="col" class="num">If loss</th><th scope="col" class="num">If tie</th></tr></thead>
+      <tbody>
+      {% for x in gb_games %}
+        <tr><td>{{ x.g.week }}</td>
+          <td>{{ "at" if x.g.home_away == "away" and not x.g.neutral_site else "vs" }} {{ chip(x.opp) }}<span class="sub">{{ when(x.g.kickoff_utc, x.g.kickoff_tbd, x.kickoff) }}</span><span class="sub">{{ x.win }} to win · {{ x.source }}</span></td>
+          <td class="num">{{ x.if_win }}</td><td class="num">{{ x.if_loss }}</td><td class="num">{{ x.if_tie }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if p.rooting_guide %}
+{% set rg = p.rooting_guide %}
+<section class="section section--guide" id="root" aria-labelledby="root-title">
+  <div class="wrap">
+    <h2 id="root-title" class="h1">Who to root for</h2>
+    <p class="lede">Week {{ rg.week }} · {{ bands|length }} of {{ rg.games|length }} other games move Green Bay's odds by more than the simulation's noise.
+      Ranked by how much each game matters. Numbers are percentage points of playoff chance.</p>
+    {% if bands %}
+    {{ axis(axis_pp) }}
+    <ol class="guide">
+      {% for b in bands %}{{ band(b) }}{% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty">No other game this week moves Green Bay's playoff chance by more than the simulation can measure.</p>
+    {% endif %}
+    {% if quiet %}
+    <details class="quiet">
+      <summary>{{ quiet|length }} game{{ "s" if quiet|length != 1 }} with no measurable effect</summary>
+      <ol class="guide guide--quiet">{% for b in quiet %}{{ band(b) }}{% endfor %}</ol>
+    </details>
+    {% endif %}
+    {% if later %}
+    <h3 class="h3">Later weeks</h3>
+    {% for wk in later %}
+    <details class="later">
+      <summary>Week {{ wk.week }}{% if wk.tbd %} · dates and times not set yet{% endif %} · {{ wk.bands|length }} game{{ "s" if wk.bands|length != 1 }} that matter</summary>
+      {% if wk.bands %}{{ axis(wk.axis) }}<ol class="guide">{% for b in wk.bands %}{{ band(b) }}{% endfor %}</ol>{% endif %}
+      {% if wk.quiet %}<p class="sub">{{ wk.quiet|length }} more game{{ "s" if wk.quiet|length != 1 }} with no measurable effect.</p>{% endif %}
+    </details>
+    {% endfor %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<div class="wrap split">
+<section class="section" id="schedule" aria-labelledby="sched-title">
+  <h2 id="sched-title" class="h2">Packers schedule</h2>
+  {% if focus.schedule %}
+  <table class="table table--schedule">
+    <thead><tr><th scope="col">Wk</th><th scope="col">Date</th><th scope="col">Opponent</th><th scope="col">Result</th></tr></thead>
+    <tbody>
+    {% for r in focus.schedule %}
+      {% if r.is_bye %}
+      <tr class="row--bye"><td>{{ r.week }}</td><td colspan="3">Bye week</td></tr>
+      {% else %}
+      <tr><td>{{ r.week }}</td>
+        <td>{% if r.kickoff_tbd %}TBD{% else %}<time class="js-local-date" datetime="{{ r.kickoff_utc }}">{{ r.kickoff_utc|date }}</time>{% endif %}</td>
+        <td>{{ "at" if r.home_away == "away" and not r.neutral_site else "vs" }} {{ chip(teams[r.opponent]) }}</td>
+        <td>{% if r.result %}<span class="res res--{{ r.result.outcome|lower }}"><abbr title="{{ {'W': 'Win', 'L': 'Loss', 'T': 'Tie'}[r.result.outcome] }}">{{ r.result.outcome }}</abbr></span> {{ r.result.points_for }}&ndash;{{ r.result.points_against }}{% if r.result.overtime %} <abbr class="ot" title="overtime">OT</abbr>{% endif %}
+            {% elif r.win_probability_fraction is not none %}{{ r.win_probability_fraction|pct }} to win{% else %}&mdash;{% endif %}</td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">The {{ p.season }} schedule is not in the data yet.</p>
+  {% endif %}
+</section>
+
+<section class="section" id="nfc" aria-labelledby="nfc-title">
+  <h2 id="nfc-title" class="h2">NFC playoff picture</h2>
+  <p class="sub">Seeds if the season ended today, with the full tiebreaker procedure through strength of schedule.</p>
+  <table class="table table--nfc">
+    <thead><tr><th scope="col">Seed</th><th scope="col">Team</th><th scope="col">Record</th><th scope="col">Playoffs</th><th scope="col">Division</th></tr></thead>
+    <tbody>
+    {% for r in p.nfc_picture %}
+      <tr class="{{ 'row--focus' if r.is_focus }}"{% if r.is_focus %} aria-current="true"{% endif %}>
+        <td>{{ r.current_seed if r.current_seed else "–" }}</td>
+        <td>{{ chip(teams[r.abbr]) }}{% if r.is_focus %}<span class="you"> ← Green Bay</span>{% endif %}</td>
+        <td class="num">{{ r.record|record }}</td>
+        <td class="num">{{ r.playoffs.display if r.playoffs else "—" }}</td>
+        <td class="num">{{ r.division.display if r.division else "—" }}</td>
+      </tr>
+      {% if r.hunt_rank == 7 %}<tr class="cut"><td colspan="5"><span>Playoff line</span></td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+</div>
+{% endblock %}

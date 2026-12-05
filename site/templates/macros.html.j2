@@ -1,0 +1,69 @@
+{#- Team identity lives here and only here (frontend §6.4). Adding logos later is a change to
+    these macros, not a redesign. No logos, no marks: a colour slab and the abbreviation. -#}
+
+{% macro chip(t, cls="") -%}
+<span class="chip chip--{{ t.chip_mode }} {{ cls }}" style="--c:{{ t.primary }};--t:{{ t.chip_text }}"><abbr title="{{ t.city }} {{ t.nickname }}">{{ t.short }}</abbr></span>
+{%- endmacro %}
+
+{% macro slab_team(t, role) -%}
+<span class="team team--{{ role }}" style="--c:{{ t.primary }};--c2:{{ t.secondary }}">
+  <span class="team__slab" aria-hidden="true"></span>
+  <abbr class="team__abbr" title="{{ t.city }} {{ t.nickname }}">{{ t.short }}</abbr>
+  <span class="team__name">{{ t.nickname }}</span>
+</span>
+{%- endmacro %}
+
+{% macro when(iso, tbd, fallback) -%}
+{% if tbd or not iso %}<span class="tbd">Time TBD</span>{% else %}<time class="js-local" datetime="{{ iso }}" data-kickoff="{{ iso }}">{{ fallback }}</time>{% endif %}
+{%- endmacro %}
+
+{% macro band(b, show_axis_labels=false) -%}
+{% set g = b.g %}
+{% if b.label in ("root_for", "slight_lean") %}
+<li class="band band--{{ g.magnitude_bucket }} band--{{ b.label }}" style="--swing-fill:var(--swing-{{ {'negligible': 1, 'slight': 2, 'meaningful': 3, 'big': 4, 'huge': 5}[g.magnitude_bucket] }})">
+  <article aria-labelledby="g-{{ g.game_id }}">
+    <p class="band__status"><span class="band__rank">{{ g.rank_in_week }}</span> {{ when(g.kickoff_utc, g.kickoff_tbd, b.kickoff) }}{% if g.scope == "afc" %} · AFC game{% elif g.scope == "cross" %} · interconference{% endif %}</p>
+    <h3 class="band__matchup" id="g-{{ g.game_id }}">
+      <span class="band__side">{{ slab_team(b.team_for, "for") }}<span class="team__tag"><span aria-hidden="true">&uarr;</span> {{ "root for" if b.label == "root_for" else "slight lean" }}</span></span>
+      <span class="band__over">over</span>
+      <span class="band__side band__side--b">{{ slab_team(b.team_against, "against") }}</span>
+    </h3>
+    <div class="swing" aria-hidden="true" style="--pos:{{ b.pos_width }};--neg:{{ b.neg_width }}">
+      <span class="swing__neg"></span><span class="swing__zero"></span><span class="swing__pos"></span>
+    </div>
+    <p class="swing__value">
+      {% if g.magnitude_bucket == "negligible" %}<strong>&lt;1 point</strong>{% else %}<strong>{{ b.gain }}</strong> points{% endif %}
+      if {{ b.team_for.city if b.team_for.city != b.team_against.city else b.team_for.nickname }} wins
+      <span class="swing__to">(to {{ b.p_for }})</span>
+    </p>
+    <details class="band__more">
+      <summary>If {{ b.team_against.city if b.team_for.city != b.team_against.city else b.team_against.nickname }} wins instead</summary>
+      <p>Green Bay's playoff chance moves <strong class="neg">{{ b.cost }} points</strong>, to {{ b.p_against }}.
+      The gap between the two results is {{ b.swing }} points, with a simulation standard error of &plusmn;{{ b.se }}.
+      {{ b.team_for.short }} wins this game {{ b.win_for }} of the time (from {{ b.source }}).</p>
+    </details>
+  </article>
+</li>
+{% else %}
+<li class="band band--quiet">
+  <article>
+    <p class="band__status"><span class="band__rank" aria-hidden="true">&mdash;</span> {{ when(g.kickoff_utc, g.kickoff_tbd, b.kickoff) }}{% if g.scope == "afc" %} · AFC game{% elif g.scope == "cross" %} · interconference{% endif %}</p>
+    <h3 class="band__matchup band__matchup--quiet">
+      <span class="band__side">{{ slab_team(b.away, "neutral") }}</span>
+      <span class="band__vs">{{ "vs" if g.neutral_site else "at" }}</span>
+      <span class="band__side band__side--b">{{ slab_team(b.home, "neutral") }}</span>
+    </h3>
+    {% if b.label == "no_effect" %}
+    <p class="band__note">No measurable effect on Green Bay's odds.
+      {% if g.swing_pp is not none %}Estimated difference {{ "%.1f"|format(g.swing_pp|abs) }} points, under the {{ b.noise }}-point line (three standard errors) that this simulation can tell apart from noise{% endif %}{% if g.scope == "afc" %}; an AFC game can reach Green Bay only through strength-of-victory and strength-of-schedule tiebreakers{% endif %}.</p>
+    {% else %}
+    <p class="band__note">Not enough simulated outcomes to measure: one result almost never happens in the simulation.</p>
+    {% endif %}
+  </article>
+</li>
+{% endif %}
+{%- endmacro %}
+
+{% macro axis(max_pp) -%}
+<div class="axis" aria-hidden="true"><span>{{ "−%d"|format(max_pp) }}</span><span>0</span><span>+{{ max_pp }}</span></div>
+{%- endmacro %}

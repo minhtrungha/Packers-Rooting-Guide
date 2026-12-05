@@ -1,0 +1,48 @@
+name: Watchdog
+
+# Catches silent staleness: workflows green, live data old. It cannot catch the refresh workflow
+# being switched off entirely (it is itself a scheduled workflow and would be switched off too);
+# only an external uptime check on <SITE_URL>/data/version.json can. See docs/RUNBOOK.md.
+
+on:
+  schedule:
+    - cron: '41 13 * * *'   # daily, off the top of the hour
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check live site freshness
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}   # e.g. https://<owner>.github.io/packers-rooting-guide
+          MAX_AGE_HOURS: '6'
+        run: |
+          set -euo pipefail
+          if [ -z "${SITE_URL}" ]; then
+            echo '::notice::SITE_URL repository variable is not set; skipping the freshness check.'
+            exit 0
+          fi
+          curl -fsSL --retry 3 --retry-delay 5 --max-time 30 -H 'Cache-Control: no-cache' \
+               "${SITE_URL%/}/data/version.json" -o version.json
+          python3 - <<'PY'
+          import datetime as dt, json, os, sys
+          v = json.load(open("version.json"))
+          if v.get("season_phase") in ("offseason", "postseason"):
+              print(f"::notice::season phase is {v['season_phase']}; the data is final, no freshness check")
+              sys.exit(0)
+          if not v.get("fetched_at"):
+              print("::error::the live site has never fetched data")
+              sys.exit(1)
+          fetched = dt.datetime.fromisoformat(v["fetched_at"].replace("Z", "+00:00"))
+          age_h = (dt.datetime.now(dt.timezone.utc) - fetched).total_seconds() / 3600
+          limit = float(os.environ["MAX_AGE_HOURS"])
+          print(f"live fetched_at={v['fetched_at']} status={v['status']} age={age_h:.2f}h limit={limit}h")
+          if age_h > limit:
+              print(f"::error::live data is {age_h:.1f}h old (limit {limit}h)")
+              sys.exit(1)
+          PY
