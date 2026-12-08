@@ -114,7 +114,7 @@ jobs:
       # issue, commented at most every six hours, and closed on the next healthy run.
       - name: Open or update failure issue
         if: steps.pipeline.outputs.status != 'ok'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
@@ -148,7 +148,7 @@ jobs:
 
       - name: Close failure issue on recovery
         if: steps.pipeline.outputs.status == 'ok'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const { data: open } = await github.rest.issues.listForRepo({
