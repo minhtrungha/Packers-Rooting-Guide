@@ -1,7 +1,7 @@
 {
- "etag": "\"0x8DF5F3ED5B67127\"",
- "fetched_at": "2026-12-21T09:14:19Z",
- "last_modified": "Mon, 21 Dec 2026 08:45:58 GMT",
- "season_rows_sha256": "6e11329de0efdb0ad8c5c56aba6f890a42ce1e00eb33ef1576754c2b5006d41e",
+ "etag": "\"0x8DF5F95823BED2E\"",
+ "fetched_at": "2026-12-21T19:12:46Z",
+ "last_modified": "Mon, 21 Dec 2026 19:06:24 GMT",
+ "season_rows_sha256": "53f61994a86de5b1d84c78398ee59b4296f206926cc7d98512de299cb44b765d",
  "url": "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"
 }
